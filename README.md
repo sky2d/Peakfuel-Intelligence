@@ -114,10 +114,7 @@ See [`DECISIONS.md`](DECISIONS.md):
 - AI-assisted engineering was used across architecture, schema design, crawler, analytics, dashboard, and tests (`docs/ai-logs/session-summary.md`).
 - During live crawler testing, concurrent SQLite writes caused Prisma `P1008` socket timeouts; we added SQLite WAL mode + `withDbWriteLock` serialization rather than introducing external DB infrastructure.
 
-## 20. Assignment Deliverables
-- Part 1: `part-1-zepto/`, `docs/zepto-methodology.md`
-- Part 2: `src/`, `prisma/`, `scripts/`, `tests/`, `README.md`, `ARCHITECTURE.md`, `REQUIREMENTS.md`, `TASKS.md`, `TODO.md`, `DECISIONS.md`, `TESTING.md`, `CHANGELOG.md`, `docs/ai-logs/`
 
-## 21. Troubleshooting
+## 20. Troubleshooting
 - **`P1008` SQLite timeout**: Ensure no external process holds a write lock on `prisma/dev.db`; WAL mode is enabled automatically by `ensureSqliteWal()`.
 - **Mock server unreachable**: Start `npm run mock` and verify `http://127.0.0.1:8765/health`.
