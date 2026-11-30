@@ -1,0 +1,181 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Store {
+  id        String   @id
+  name      String
+  city      String
+  lat       Float
+  lng       Float
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  crawlJobs CrawlJob[]
+  snapshots SearchSnapshot[]
+  results   SearchResult[]
+
+  @@index([city])
+}
+
+model Keyword {
+  keyword         String   @id
+  monthlySearches Int
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  crawlJobs CrawlJob[]
+  snapshots SearchSnapshot[]
+  results   SearchResult[]
+}
+
+model Product {
+  id        String   @id
+  title     String
+  brand     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  results SearchResult[]
+
+  @@index([brand])
+}
+
+model CrawlRun {
+  id              String    @id @default(cuid())
+  startedAt       DateTime  @default(now())
+  finishedAt      DateTime?
+  status          String    @default("RUNNING") // RUNNING | COMPLETED | STOPPED | FAILED
+  totalExpected   Int       @default(0)
+  completedCount  Int       @default(0)
+  validEmptyCount Int       @default(0)
+  partialCount    Int       @default(0)
+  failedCount     Int       @default(0)
+  invalidCount    Int       @default(0)
+  requestsCount   Int       @default(0)
+  retriesCount    Int       @default(0)
+  rateLimitCount  Int       @default(0)
+
+  jobs CrawlJob[]
+}
+
+model CrawlJob {
+  id                String   @id @default(cuid())
+  crawlRunId        String?
+  storeId           String
+  keyword           String
+  day               String
+  status            String   @default("PENDING") // PENDING | IN_PROGRESS | COMPLETE | VALID_EMPTY | PARTIAL | FAILED | INVALID
+  lastCompletedPage Int      @default(0)
+  retryCount        Int      @default(0)
+  lastError         String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  crawlRun CrawlRun?       @relation(fields: [crawlRunId], references: [id], onDelete: SetNull)
+  store    Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  kw       Keyword         @relation(fields: [keyword], references: [keyword], onDelete: Cascade)
+  attempts CrawlAttempt[]
+  snapshot SearchSnapshot?
+
+  @@unique([storeId, keyword, day])
+  @@index([status])
+  @@index([crawlRunId])
+  @@index([day])
+}
+
+model CrawlAttempt {
+  id            String   @id @default(cuid())
+  crawlJobId    String
+  page          Int
+  attemptNumber Int
+  httpStatus    Int?
+  durationMs    Int?
+  errorMessage  String?
+  createdAt     DateTime @default(now())
+
+  crawlJob CrawlJob @relation(fields: [crawlJobId], references: [id], onDelete: Cascade)
+
+  @@index([crawlJobId])
+}
+
+model SearchSnapshot {
+  id             String   @id @default(cuid())
+  crawlJobId     String   @unique
+  storeId        String
+  keyword        String
+  day            String
+  trustStatus    String   @default("PENDING") // COMPLETE | VALID_EMPTY | PARTIAL | FAILED | INVALID | PENDING
+  totalResults   Int?
+  pagesExpected  Int?
+  pagesCollected Int      @default(0)
+  rawFilePath    String?
+  crawledAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  crawlJob CrawlJob           @relation(fields: [crawlJobId], references: [id], onDelete: Cascade)
+  store    Store              @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  kw       Keyword            @relation(fields: [keyword], references: [keyword], onDelete: Cascade)
+  results  SearchResult[]
+  issues   DataQualityIssue[]
+
+  @@unique([storeId, keyword, day])
+  @@index([day])
+  @@index([trustStatus])
+  @@index([storeId, day])
+  @@index([keyword, day])
+}
+
+model SearchResult {
+  id         String  @id @default(cuid())
+  snapshotId String
+  storeId    String
+  keyword    String
+  day        String
+  position   Int
+  page       Int
+  productId  String
+  title      String
+  brand      String
+  price      Float
+  mrp        Float
+  inStock    Boolean
+  sponsored  Boolean
+
+  snapshot SearchSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+  store    Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  kw       Keyword        @relation(fields: [keyword], references: [keyword], onDelete: Cascade)
+  product  Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, keyword, day, position])
+  @@index([snapshotId])
+  @@index([brand, day])
+  @@index([keyword, day])
+  @@index([storeId, day])
+}
+
+model DataQualityIssue {
+  id         String   @id @default(cuid())
+  snapshotId String?
+  storeId    String
+  keyword    String
+  day        String
+  page       Int?
+  severity   String   // ERROR | WARNING
+  code       String   // MALFORMED_200 | WRONG_STORE | INCOMPLETE_PAGINATION | DUPLICATE_PRODUCT | HTTP_ERROR | etc.
+  message    String
+  rawSnippet String?
+  resolved   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  snapshot SearchSnapshot? @relation(fields: [snapshotId], references: [id], onDelete: SetNull)
+
+  @@index([day])
+  @@index([code])
+  @@index([resolved])
+}
